@@ -38,6 +38,20 @@ public partial class MainViewModel
         !string.IsNullOrEmpty(ExpectedText) || !string.IsNullOrEmpty(CoverageText) || !string.IsNullOrEmpty(ManualForward) || !string.IsNullOrEmpty(ManualReverse) ||
         TargetName != NextAvailableTargetId();
     private TemplateEditorDraft? SnapshotUnassignedDraft() => SelectedTarget is null && HasUnassignedInput() ? CurrentEditorDraft() : unassignedDraft;
+    internal bool TryPasteNewTarget(string text)
+    {
+        if (SelectedTarget is not { } current) return false;
+        string sequence;
+        try { sequence = SequenceFiles.Normalize(text); }
+        catch (SequenceInputException) { throw new ArgumentException("新靶标请粘贴纯 DNA 序列；FASTA 文件请用“导入序列”。"); }
+        if (sequence == current.Sequence) return false;
+        if (unassignedDraft is not null)
+            throw new InvalidOperationException("已有未保存的新靶标草稿。请先点“添加序列”恢复并保存草稿，再粘贴另一条序列。");
+        AddTarget();
+        TemplateText = sequence;
+        Status = $"已为新序列分配靶标 ID {TargetName}，原靶标及结果已保留。";
+        return true;
+    }
     private void RestorePrimerDraft(string? targetId)
     {
         var draft = targetId is null ? unassignedDraft : targetDrafts.GetValueOrDefault(targetId);

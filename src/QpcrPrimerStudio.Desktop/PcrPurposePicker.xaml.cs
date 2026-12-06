@@ -13,25 +13,31 @@ public partial class PcrPurposePicker : UserControl
 
 public sealed partial class PcrPurposeInput : ObservableObject
 {
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesCoordinates), nameof(IsIdentification), nameof(RegionLabel), nameof(Hint))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesCoordinates), nameof(IsIdentification), nameof(IsCloning), nameof(RegionLabel), nameof(Hint))]
     private int purposeIndex;
     [ObservableProperty] private string startText = "";
     [ObservableProperty] private string endText = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowDefaultsAction))] private string minText = PurposeDefaults.MarkerMinProduct.ToString();
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowDefaultsAction))] private string maxText = PurposeDefaults.MarkerMaxProduct.ToString();
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowDefaultsAction))] private string minText = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowDefaultsAction))] private string maxText = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowDefaultsAction))] private bool followPurposeDefaults = true;
-    public bool ShowDefaultsAction => !FollowPurposeDefaults || IsIdentification &&
-        (MinText != PurposeDefaults.MarkerMinProduct.ToString() || MaxText != PurposeDefaults.MarkerMaxProduct.ToString());
+    public bool ShowDefaultsAction => !IsCloning && (UsesCoordinates || !FollowPurposeDefaults);
     public bool UsesCoordinates => PurposeIndex > 0;
     public bool IsIdentification => PurposeIndex == 1;
+    public bool IsCloning => PurposeIndex == 2;
     public string RegionLabel => IsIdentification ? "标记区间" : "克隆片段";
-    public string Hint => IsIdentification ? "坐标从 1 开始，含末位。只填一端表示单个位点，两端留空取每条模板的中点。"
+    public string Hint => IsIdentification ? "坐标从 1 开始，含末位。两端留空取模板中点。产物长度仅用于标记超出范围的候选。"
         : "坐标从 1 开始，含末位。起点留空从第 1 位开始，末位留空至模板末端。";
     public string Problem { get; private set; } = "";
+    public CloningLimitEditor CloningLimits { get; } = new();
     public PcrDesignGoal? LastValidGoal { get; private set; }
     public event Action? Edited;
     internal event Action? ApplyDefaultFields;
     private bool replacing;
+
+    public PcrPurposeInput() => CloningLimits.Edited += () =>
+    {
+        if (!replacing && IsCloning) ValidateEdit();
+    };
 
     partial void OnPurposeIndexChanged(int value)
     {
@@ -40,12 +46,15 @@ public sealed partial class PcrPurposeInput : ObservableObject
     }
 
     [RelayCommand]
+    private void ClearCloningLimits() => CloningLimits.Load(null);
+
+    [RelayCommand]
     private void UsePurposeDefaults()
     {
         if (IsIdentification)
         {
-            MinText = PurposeDefaults.MarkerMinProduct.ToString();
-            MaxText = PurposeDefaults.MarkerMaxProduct.ToString();
+            MinText = "";
+            MaxText = "";
         }
         FollowPurposeDefaults = true;
         ApplyDefaultFields?.Invoke();
@@ -77,10 +86,12 @@ public sealed partial class PcrPurposeInput : ObservableObject
             int.TryParse(value, out var n) && n > 0 ? n : throw new ArgumentException("坐标请填写从 1 开始的整数，或留空。");
         var first = Coordinate(StartText); var last = Coordinate(EndText);
         if (last < first) throw new ArgumentException("末位不能小于起点。");
-        if (!IsIdentification) return new(PcrPurpose.Cloning, first, last);
-        if (!int.TryParse(MinText, out var min) || !int.TryParse(MaxText, out var max) || min < 40 || max < min)
-            throw new ArgumentException("鉴定产物长度须满足：40 bp ≤ 最小值 ≤ 最大值。");
-        return new(PcrPurpose.Identification, first, last, min, max);
+        if (!IsIdentification) return new PcrDesignGoal(PcrPurpose.Cloning, first, last) { EndpointOnly = true, CloningLimits = CloningLimits.Read() };
+        static int ProductBound(string text) => string.IsNullOrWhiteSpace(text) ? 0 :
+            int.TryParse(text, out var bound) && bound >= 40 ? bound : throw new ArgumentException("鉴定产物长度请填写 ≥40 bp 的整数，或留空。");
+        var min = ProductBound(MinText); var max = ProductBound(MaxText);
+        if (max > 0 && min > max) throw new ArgumentException("最大产物长度不能小于最小产物长度。");
+        return new PcrDesignGoal(PcrPurpose.Identification, first, last, min, max) { AdvisoryLimits = true };
     }
 
     public void Load(PcrDesignGoal? goal, PcrPurposeDraft? draft = null)
@@ -91,8 +102,9 @@ public sealed partial class PcrPurposeInput : ObservableObject
             LastValidGoal = goal;
             PurposeIndex = (draft?.Purpose ?? goal?.Purpose) switch { PcrPurpose.Identification => 1, PcrPurpose.Cloning => 2, _ => 0 };
             StartText = draft?.StartText ?? goal?.Start?.ToString() ?? ""; EndText = draft?.EndText ?? goal?.End?.ToString() ?? "";
-            MinText = draft?.MinText ?? (goal?.MarkerMinProduct ?? PurposeDefaults.MarkerMinProduct).ToString();
-            MaxText = draft?.MaxText ?? (goal?.MarkerMaxProduct ?? PurposeDefaults.MarkerMaxProduct).ToString();
+            MinText = draft?.MinText ?? (goal?.MarkerMinProduct is > 0 ? goal.MarkerMinProduct.ToString() : "");
+            MaxText = draft?.MaxText ?? (goal?.MarkerMaxProduct is > 0 ? goal.MarkerMaxProduct.ToString() : "");
+            if (goal?.Purpose == PcrPurpose.Cloning) CloningLimits.Load(null, goal.CloningLimits);
         }
         finally { replacing = false; }
         ValidateEdit();
@@ -101,6 +113,7 @@ public sealed partial class PcrPurposeInput : ObservableObject
     public PcrPurposeInput Copy()
     {
         var copy = new PcrPurposeInput { PurposeIndex = PurposeIndex, StartText = StartText, EndText = EndText, MinText = MinText, MaxText = MaxText, FollowPurposeDefaults = FollowPurposeDefaults };
+        copy.CloningLimits.Load(CloningLimits.Snapshot());
         copy.LastValidGoal = LastValidGoal;
         return copy;
     }
@@ -122,12 +135,15 @@ public partial class MainViewModel
         applyingDefaultFields = true;
         try
         {
-            MinLength = p.MinLength.ToString(); OptLength = p.OptLength.ToString(); MaxLength = p.MaxLength.ToString();
+            MinLength = PurposeInput.UsesCoordinates ? "" : p.MinLength.ToString();
+            OptLength = PurposeInput.UsesCoordinates ? "" : p.OptLength.ToString();
+            MaxLength = PurposeInput.UsesCoordinates ? "" : p.MaxLength.ToString();
             MinTm = p.MinTm.ToString(System.Globalization.CultureInfo.InvariantCulture);
             OptTm = p.OptTm.ToString(System.Globalization.CultureInfo.InvariantCulture);
             MaxTm = p.MaxTm.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            MaxTmDifference = p.MaxTmDifference.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            MinGc = PurposeDefaults.MinGc.ToString(); MaxGc = PurposeDefaults.MaxGc.ToString();
+            MaxTmDifference = PurposeInput.UsesCoordinates ? "" : p.MaxTmDifference.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            MinGc = PurposeInput.UsesCoordinates ? "" : PurposeDefaults.MinGc.ToString();
+            MaxGc = PurposeInput.UsesCoordinates ? "" : PurposeDefaults.MaxGc.ToString();
             if (!PurposeInput.UsesCoordinates)
             {
                 MinProduct = PurposeDefaults.ExpressionMinProduct.ToString(); MaxProduct = PurposeDefaults.ExpressionMaxProduct.ToString();

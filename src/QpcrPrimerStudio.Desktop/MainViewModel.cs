@@ -181,9 +181,11 @@ public partial class MainViewModel : ObservableObject
 
     public DesignParameters ReadParameters() => new()
     {
-        MinLength = Int(MinLength), OptLength = Int(OptLength), MaxLength = Int(MaxLength),
-        MinTm = Num(MinTm), OptTm = Num(OptTm), MaxTm = Num(MaxTm), MinGc = Num(MinGc), MaxGc = Num(MaxGc),
-        MaxTmDifference = Num(MaxTmDifference), MinProduct = Int(MinProduct), MaxProduct = Int(MaxProduct), Count = Int(ReturnCount),
+        MinLength = OptionalLength(MinLength, PurposeDefaults.UnrestrictedMinLength),
+        OptLength = ReadOptimalLength(),
+        MaxLength = OptionalLength(MaxLength, PurposeDefaults.UnrestrictedMaxLength),
+        MinTm = Num(MinTm), OptTm = Num(OptTm), MaxTm = Num(MaxTm), MinGc = OptionalNumber(MinGc, 0), MaxGc = OptionalNumber(MaxGc, 100),
+        MaxTmDifference = OptionalNumber(MaxTmDifference, PurposeDefaults.UnrestrictedTmDifference), MinProduct = Int(MinProduct), MaxProduct = Int(MaxProduct), Count = Int(ReturnCount),
         MonovalentMm = Num(MonovalentMm), MagnesiumMm = Num(MagnesiumMm), DntpMm = Num(DntpMm), PrimerNm = Num(PrimerNm),
         MaxHairpinTm = Num(MaxHairpinTm), MaxSelfAnyTm = Num(MaxSelfAnyTm), MaxSelfEndTm = Num(MaxSelfEndTm),
         MaxPairAnyTm = Num(MaxPairAnyTm), MaxPairEndTm = Num(MaxPairEndTm), MaxHomopolymer = Int(MaxHomopolymer), GcClamp = Int(GcClamp),
@@ -194,6 +196,15 @@ public partial class MainViewModel : ObservableObject
         ExcludedRegions = ExcludedText.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(part => { var pair = part.Split(','); if (pair.Length != 2) throw new ArgumentException("排除区域格式须为起点,长度；多项用分号。"); return new SequenceRegion(Int(pair[0]), Int(pair[1])); }).ToList()
     };
+    private int ReadOptimalLength()
+    {
+        if (!string.IsNullOrWhiteSpace(OptLength)) return Int(OptLength);
+        var lower = OptionalLength(MinLength, PurposeDefaults.UnrestrictedMinLength);
+        var upper = OptionalLength(MaxLength, PurposeDefaults.UnrestrictedMaxLength);
+        return lower <= upper ? Math.Clamp(PurposeDefaults.Identification.OptLength, lower, upper) : lower;
+    }
+    private static int OptionalLength(string value, int fallback) => string.IsNullOrWhiteSpace(value) ? fallback : Int(value);
+    private static double OptionalNumber(string value, double fallback) => string.IsNullOrWhiteSpace(value) ? fallback : Num(value);
     private void LoadParameters(DesignParameters parameters)
     {
         foreach (var property in typeof(DesignParameters).GetProperties())
@@ -203,10 +214,17 @@ public partial class MainViewModel : ObservableObject
             if (destination?.PropertyType == typeof(string)) destination.SetValue(this, Convert.ToString(property.GetValue(parameters), CultureInfo.InvariantCulture));
             else if (destination?.PropertyType == typeof(bool)) destination.SetValue(this, property.GetValue(parameters));
         }
+        if (parameters.MinLength == PurposeDefaults.UnrestrictedMinLength) MinLength = "";
+        if (parameters.MaxLength == PurposeDefaults.UnrestrictedMaxLength) MaxLength = "";
+        if (MinLength.Length == 0 && MaxLength.Length == 0 && parameters.OptLength == PurposeDefaults.Identification.OptLength) OptLength = "";
+        if (parameters.MinGc == 0) MinGc = "";
+        if (parameters.MaxGc == 100) MaxGc = "";
+        if (parameters.MaxTmDifference == PurposeDefaults.UnrestrictedTmDifference) MaxTmDifference = "";
         ExcludedText = string.Join(";", parameters.ExcludedRegions.Select(r => $"{r.Start},{r.Length}"));
     }
     public ProjectDocument Snapshot() => new() { Targets = Targets.ToList(), Runs = Runs.ToList(), Parameters = ReadParameters(), Experiments = experiments.ToList(),
         Reference = reference, RegionSettings = ReadRegionSettings(PurposeInput.LastValidGoal), PurposeDraft = PurposeInput.PendingDraft(),
+        CloningLimitInputs = PurposeInput.CloningLimits.Snapshot(),
         Assays = assays.ToList(), Databases = databases.Values.ToList(), AutoSpecificity = AutoSpecificity,
         SpecificityInputs = new(MaxMismatches, MaxThreePrimeMismatches, SpecificityMaxProduct, MaxSubjects),
         SinglePrimerSearches = SinglePrimerSearches.ToList(), OligoInspections = OligoInspections.ToList(), HairpinSettings = HairpinSettings,
@@ -243,6 +261,7 @@ public partial class MainViewModel : ObservableObject
         UseSharedSearchParameters = project.UseSharedSearchParameters;
         SelectedOnly = true;
         LoadParameters(project.Parameters); LoadRegions(project.RegionSettings, project.PurposeDraft); HairpinSettings = project.HairpinSettings;
+        PurposeInput.CloningLimits.Load(project.CloningLimitInputs, project.RegionSettings.PcrGoal?.CloningLimits);
         PurposeInput.FollowPurposeDefaults = project.FollowPurposeDefaults;
         reference = project.Reference; assays = project.Assays.ToList(); databases.Clear(); foreach (var db in project.Databases) databases[db.Kind] = db;
         AutoSpecificity = project.AutoSpecificity; RefreshReference(); UpdateDatabaseSummary();
@@ -506,6 +525,7 @@ public partial class MainViewModel : ObservableObject
         for (var i = 0; i < keys.Length; i++) Application.Current.Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
         Application.Current.Resources["ShellBrush"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? "#70101B28" : "#70F4F7FB"));
         Application.Current.Resources["CandidateSelectionBrush"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? "#284850" : "#DCEFF2"));
+        Application.Current.Resources["AdvisoryBrush"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? "#FF9DA2" : "#A52631"));
         foreach (var window in Application.Current.Windows.OfType<MainWindow>()) window.Presentation.UpdateTheme(dark);
     }
     public bool ConfirmDiscard()

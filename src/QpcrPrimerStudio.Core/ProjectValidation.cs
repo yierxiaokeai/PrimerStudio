@@ -77,8 +77,10 @@ public static class ProjectValidation
         void Regions(TargetRegionSettings settings)
         {
             if (settings.PcrGoal is { } goal && (!Enum.IsDefined(goal.Purpose) || goal.Start is <= 0 || goal.End is <= 0 ||
-                goal.End < goal.Start || goal.Purpose == PcrPurpose.Identification && (goal.MarkerMinProduct < 40 || goal.MarkerMaxProduct < goal.MarkerMinProduct)))
+                goal.End < goal.Start || goal.Purpose == PcrPurpose.Identification && !goal.HasValidMarkerRange))
                 throw new InvalidDataException("工程 PCR 用途、区间或鉴定产物范围无效。");
+            try { settings.PcrGoal?.CloningLimits?.Validate(); }
+            catch (ArgumentException ex) { throw new InvalidDataException("工程克隆限制无效：" + ex.Message, ex); }
             if (!Enum.IsDefined(settings.Mode) || !Enum.IsDefined(settings.Expression) || settings.AvoidFivePrime < 0 || settings.AvoidThreePrime < 0 ||
                 settings.VariantTerminalBases < 1 || settings.ScoreWeights.Values.Any(v => v < 0)) throw new InvalidDataException("工程区域策略无效。");
         }

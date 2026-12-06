@@ -7,6 +7,7 @@ public static class CandidateQualityEngine
     {
         var result = new CandidateAssessment(); var annotation = reference?.Find(target.Id);
         result.Rejections.AddRange(c.ConstraintWarnings.Select(w => "引物不满足设计条件：" + w));
+        if (c.LimitWarnings is { } limits) result.Warnings.AddRange(limits.Select(w => "超出设定：" + w));
         if (settings.PcrGoal is { } goal)
         {
             result.PolicyVersion = "conventional-PCR-1";
@@ -49,8 +50,11 @@ public static class CandidateQualityEngine
                 if (start > end) continue;
                 var fromEnd = entry.Reverse ? start - entry.Primer.Start + 1 : entry.Primer.End - end + 1;
                 var reject = settings.AvoidVariants && settings.RejectTerminalVariants && fromEnd <= settings.VariantTerminalBases;
-                result.Variants.Add(new(entry.Name, fromEnd, v, reject));
-                if (reject) result.Rejections.Add($"{entry.Name} 引物 3′ 第 {fromEnd} 位出现已知变异：{v.Variant.SeqId}:{v.Variant.Position}。");
+                var advisory = settings.PcrGoal?.AdvisoryLimits == true;
+                result.Variants.Add(new(entry.Name, fromEnd, v, reject && !advisory));
+                var impact = $"{entry.Name} 引物 3′ 第 {fromEnd} 位出现已知变异：{v.Variant.SeqId}:{v.Variant.Position}。";
+                if (reject && advisory) result.Warnings.Add(impact);
+                else if (reject) result.Rejections.Add(impact);
             }
         }
         result.Dimers = [Complementarity("F–F", c.Forward.Sequence, c.Forward.Sequence),

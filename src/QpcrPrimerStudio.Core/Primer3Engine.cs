@@ -13,6 +13,7 @@ public sealed partial class Primer3Engine(string executable)
     {
         target.Validate();
         p = target.ParameterOverride ?? p;
+        var configured = p;
         regions ??= new TargetRegionSettings();
         var goal = regions.PcrGoal;
         if (goal is not null)
@@ -69,7 +70,10 @@ public sealed partial class Primer3Engine(string executable)
                 JunctionEvidence = goal is not null ? "常规 PCR：不要求跨连接位点" : target.Junctions.Count == 0 ? "外显子策略未检查" : junctions.Count == 0
                     ? "未跨连接位点" : $"跨连接位点：{string.Join(", ", junctions)}（cDNA 前一外显子末位）"
             });
-            CandidateQualityEngine.Evaluate(run.Candidates[^1], target, used, regions, plan, reference);
+            var candidate = run.Candidates[^1];
+            if (goal is { Purpose: PcrPurpose.Identification, AdvisoryLimits: true })
+                candidate.LimitWarnings = IdentificationAdvisories.For(candidate, configured, goal);
+            CandidateQualityEngine.Evaluate(candidate, target, used, regions, plan, reference);
         }
         run.RejectionCounts = run.Candidates.SelectMany(c => c.Assessment.Rejections).GroupBy(r => r).ToDictionary(g => g.Key, g => g.Count());
         run.State = count == 0 ? "无候选" : run.AcceptedCount == 0 ? "候选全部被质量规则排除" : "完成";
@@ -120,6 +124,20 @@ public sealed partial class Primer3Engine(string executable)
                 values["SEQUENCE_FORCE_LEFT_START"] = start - 1;
                 values["SEQUENCE_FORCE_RIGHT_START"] = end - 1;
             }
+        }
+        if (goal?.SkipDesignFilters == true)
+        {
+            // Leave the metrics and thermodynamic calculation on; do not use these values to reject candidates.
+            var limits = goal.UsesCloningLimits ? goal.CloningLimits : null;
+            values["PRIMER_MIN_TM"] = limits?.MinTm ?? -273.15;
+            values["PRIMER_MAX_TM"] = limits?.MaxTm ?? 1000;
+            values["PRIMER_PAIR_MAX_DIFF_TM"] = limits?.MaxTmDifference ?? 1274;
+            values["PRIMER_MAX_HAIRPIN_TH"] = limits?.MaxHairpinTm ?? 1000;
+            values["PRIMER_MAX_SELF_ANY_TH"] = limits?.MaxSelfAnyTm ?? 1000;
+            values["PRIMER_MAX_SELF_END_TH"] = limits?.MaxSelfEndTm ?? 1000;
+            values["PRIMER_PAIR_MAX_COMPL_ANY_TH"] = limits?.MaxPairAnyTm ?? 1000;
+            values["PRIMER_PAIR_MAX_COMPL_END_TH"] = limits?.MaxPairEndTm ?? 1000;
+            values["PRIMER_MAX_POLY_X"] = limits?.MaxHomopolymer ?? 35;
         }
         if (p.IncludedLength > 0) values["SEQUENCE_INCLUDED_REGION"] = $"{p.IncludedStart - 1},{p.IncludedLength}";
         if (p.ForwardRegionLength > 0 || p.ReverseRegionLength > 0)

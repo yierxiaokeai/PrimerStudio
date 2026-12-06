@@ -132,6 +132,14 @@ public sealed class PrimerCandidate
     public ManualPairEvidence? ManualEvaluation { get; set; }
     public string ThermodynamicEvidence { get; set; } = "";
     public List<string> ConstraintWarnings { get; set; } = [];
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? LimitWarnings { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string LimitWarningSummary => string.Join("\n", (LimitWarnings ?? []).Concat(Assessment.Variants
+        .Where(v => !v.Rejected && Provenance?.Regions.PcrGoal?.AdvisoryLimits == true &&
+            Provenance.Regions.AvoidVariants && Provenance.Regions.RejectTerminalVariants &&
+            v.PositionFromThreePrime <= Provenance.Regions.VariantTerminalBases)
+        .Select(v => $"{v.Primer} 引物 3′ 第 {v.PositionFromThreePrime} 位出现已知变异")));
     public string SpecificitySummary => Specificity.Count == 0 ? "未检查" :
         string.Join("；", Specificity.Select(s => $"{s.Kind}：{s.Status}"));
 }
@@ -190,6 +198,8 @@ public sealed class ProjectDocument
     public HairpinScreenSettings HairpinSettings { get; set; } = new();
     public TemplateEditorDraft? EditorDraft { get; set; }
     public PcrPurposeDraft? PurposeDraft { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? CloningLimitInputs { get; set; }
     public TemplateEditorDraft? UnassignedDraft { get; set; }
     public Dictionary<string, TemplateEditorDraft> TargetDrafts { get; set; } = [];
     [System.Text.Json.Serialization.JsonIgnore] public string? LoadedFilePath { get; set; }

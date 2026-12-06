@@ -175,7 +175,16 @@ public partial class MainViewModel
             is "失败" or "无候选" or "取消" or "候选全部被质量规则排除").ToList();
         if (targets.Count == 0) throw new InvalidOperationException("没有失败或取消的靶标。");
         RequireSavedTargetInputs(true, targets.Select(t => t.Id).ToHashSet(StringComparer.Ordinal));
-        var goals = targets.ToDictionary(t => t.Id, t => Runs.Last(r => r.Target.Id == t.Id && r.Target.Sha256 == t.Sha256).RegionSettings.PcrGoal);
+        var goals = targets.ToDictionary(t => t.Id, t =>
+        {
+            var previous = Runs.Last(r => r.Target.Id == t.Id && r.Target.Sha256 == t.Sha256).RegionSettings.PcrGoal;
+            return previous?.Purpose switch
+            {
+                PcrPurpose.Cloning => previous with { EndpointOnly = true },
+                PcrPurpose.Identification => previous with { AdvisoryLimits = true },
+                _ => previous
+            };
+        });
         await DesignTargetsAsync(targets, ReadParameters(), token, goals);
     });
     [RelayCommand(CanExecute = nameof(CanWork))] private async Task RelaxCurrentAsync() => await Busy(async token =>

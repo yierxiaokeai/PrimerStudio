@@ -8,9 +8,12 @@ public partial class PasteDirectionWindow : Window
 {
     public SequenceOrientation? Orientation { get; private set; }
 
-    public PasteDirectionWindow(SequencePasteKind kind)
+    public bool AsNewTarget => NewTargetCheck.Visibility == Visibility.Visible && NewTargetCheck.IsChecked == true;
+
+    public PasteDirectionWindow(SequencePasteKind kind, bool offerNewTarget = false)
     {
         InitializeComponent();
+        NewTargetCheck.Visibility = offerNewTarget ? Visibility.Visible : Visibility.Collapsed;
         Prompt.Text = kind switch
         {
             SequencePasteKind.Primer => "粘贴引物序列",

@@ -29,6 +29,7 @@
     <StackPanel><TextBlock HorizontalAlignment="Center" Text="反向互补"/><TextBlock HorizontalAlignment="Center" FontFamily="Consolas" Text="CGT"/></StackPanel>
    </Button>
   </UniformGrid>
+  <CheckBox x:Name="NewTargetCheck" Content="作为新靶标粘贴（自动分配 ID）" Margin="0,10,0,0" Visibility="Collapsed" IsChecked="True"/>
   <Button x:Name="CancelPaste" Content="取消" IsCancel="True" HorizontalAlignment="Right" Margin="0,12,0,0"/>
  </StackPanel>
 </Window>

@@ -41,7 +41,8 @@ internal static class SelectionAutoSaveChecks
         Check(!string.IsNullOrWhiteSpace(vm.AutoSaveStatus), "Selection autosave exposes a visible save status");
 
         var recovered = ViewModel(draftStorage);
-        Check(await recovered.RecoverLastAutoSaveAsync(), "A new application session can discover the first saved draft");
+        Check(await recovered.RecoverLastAutoSaveAsync() && recovered.Status == "已恢复自动保存的项目。" &&
+            recovered.AutoSaveStatus == "已恢复自动保存", "Recovery keeps the saved project while showing a path-free status");
         Check(SamePath(recovered.ProjectPath, firstDraftPath) && Current(recovered).Selected && Current(recovered).Id == candidate.Id,
             "Draft recovery restores the project identity and candidate selection");
         Check(await recovered.AutoSaveSelectionAsync(Current(recovered), false), "Clearing a candidate selection is saved automatically");

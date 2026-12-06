@@ -73,6 +73,13 @@
         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left" Margin="4,0">
          <Border x:Name="OriginBadge" CornerRadius="4" Padding="5,2" Background="#E6EEF4"><TextBlock x:Name="OriginText" Text="{Binding OriginLabel}" Foreground="#30475A" FontSize="11" FontWeight="SemiBold"/></Border>
          <TextBlock x:Name="RejectedLabel" Text="质量未通过" Visibility="Collapsed" FontSize="10" Margin="2,2,0,0"/>
+         <TextBlock x:Name="LimitWarningLabel" Text="超出设定" Foreground="{DynamicResource AdvisoryBrush}" FontWeight="SemiBold"
+                    FontSize="11" Margin="2,2,0,0" ToolTip="{Binding LimitWarningSummary}"
+                    AutomationProperties.HelpText="{Binding LimitWarningSummary}">
+          <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+           <DataTrigger Binding="{Binding LimitWarningSummary}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+          </Style.Triggers></Style></TextBlock.Style>
+         </TextBlock>
         </StackPanel>
         <DataTemplate.Triggers>
          <DataTrigger Binding="{Binding Origin}" Value="Manual"><Setter TargetName="OriginBadge" Property="Background" Value="#DBF2EC"/><Setter TargetName="OriginText" Property="Foreground" Value="#135648"/></DataTrigger>

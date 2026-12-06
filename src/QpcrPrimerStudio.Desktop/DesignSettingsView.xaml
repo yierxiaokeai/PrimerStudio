@@ -1,10 +1,42 @@
 <UserControl x:Class="QpcrPrimerStudio.Desktop.DesignSettingsView"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:QpcrPrimerStudio.Desktop" FontWeight="Normal">
- <UserControl.Resources><local:DesignOptionConverter x:Key="OptionLabel" /><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="TextWrapping" Value="Wrap" /></Style><DataTemplate x:Key="OptionTemplate"><TextBlock Text="{Binding Converter={StaticResource OptionLabel}}" /></DataTemplate></UserControl.Resources>
+ <UserControl.Resources>
+  <local:DesignOptionConverter x:Key="OptionLabel" />
+  <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="TextWrapping" Value="Wrap" /></Style>
+  <DataTemplate x:Key="OptionTemplate"><TextBlock Text="{Binding Converter={StaticResource OptionLabel}}" /></DataTemplate>
+  <DataTemplate x:Key="CloningLimitField">
+   <StackPanel Width="160" Margin="0,0,12,6">
+    <TextBlock Text="{Binding Label}" />
+    <TextBox AutomationProperties.Name="{Binding Label}" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" />
+   </StackPanel>
+  </DataTemplate>
+  <Style x:Key="CloningLimitFields" TargetType="ItemsControl">
+   <Setter Property="ItemTemplate" Value="{StaticResource CloningLimitField}" />
+   <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></Setter.Value></Setter>
+  </Style>
+ </UserControl.Resources>
  <ScrollViewer x:Name="SettingsScroll" Style="{StaticResource ReservedScrollViewer}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,12,0,0">
   <StackPanel Margin="0,0,12,12">
-   <TextBlock Text="设计条件" FontSize="19" FontWeight="SemiBold" /><TextBlock Text="常用参数按用途分组，反应体系与评分设置可展开调整。" Style="{StaticResource Caption}" Margin="0,4,0,16" />
+   <TextBlock Text="设计条件" FontSize="19" FontWeight="SemiBold" Margin="0,0,0,12" />
+   <Border Style="{StaticResource Card}" Padding="16" Visibility="{Binding PurposeInput.IsCloning, Converter={StaticResource BoolVisibility}}">
+    <StackPanel>
+     <TextBlock Text="基因克隆 PCR" Style="{StaticResource SectionTitle}" />
+     <TextBlock Text="填写的限制会用于搜索；留空的项不限。产物的两个端点仍由工作台的克隆片段决定。" Style="{StaticResource Caption}" Margin="0,4,0,12" />
+     <ItemsControl x:Name="CloningBasicLimits" ItemsSource="{Binding PurposeInput.CloningLimits.Basic}" Style="{StaticResource CloningLimitFields}" />
+     <Expander Header="结构与末端限制" Margin="0,4,0,8">
+      <ItemsControl ItemsSource="{Binding PurposeInput.CloningLimits.Structure}" Style="{StaticResource CloningLimitFields}" Margin="0,8,0,0" />
+     </Expander>
+     <TextBlock x:Name="CloningLimitFeedback" Text="{Binding PurposeInput.Problem}" Foreground="{DynamicResource AdvisoryBrush}" AutomationProperties.LiveSetting="Polite" />
+     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+      <TextBlock Text="最多显示的候选对数" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <TextBox Text="{Binding ReturnCount}" Width="80" Margin="0,0,16,0" />
+      <Button x:Name="ClearCloningLimitsButton" Content="清空限制" Command="{Binding PurposeInput.ClearCloningLimitsCommand}" />
+     </StackPanel>
+    </StackPanel>
+   </Border>
+   <StackPanel>
+    <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding PurposeInput.IsCloning}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
     <Border Style="{StaticResource Card}" Padding="16"><StackPanel>
      <TextBlock Text="检测目标" Style="{StaticResource SectionTitle}" />
@@ -19,11 +51,13 @@
     </StackPanel></Border>
     <Border Grid.Column="2" Style="{StaticResource Card}" Padding="16"><StackPanel>
      <TextBlock Text="引物与产物" Style="{StaticResource SectionTitle}" />
+     <TextBlock Text="鉴定 PCR 中，超出设定的候选保留，并在候选表中标红。" Visibility="{Binding PurposeInput.IsIdentification, Converter={StaticResource BoolVisibility}}"
+                Style="{StaticResource Caption}" Margin="0,0,0,6"/>
      <StackPanel><StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding PurposeInput.UsesCoordinates}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
       <TextBlock Text="扩增子长度 · 最小 / 最大（bp）" /><UniformGrid Columns="2"><TextBox Text="{Binding MinProduct}" Margin="0,4,8,12" /><TextBox Text="{Binding MaxProduct}" Margin="0,4,0,12" /></UniformGrid>
      </StackPanel>
      <TextBlock Visibility="{Binding PurposeInput.UsesCoordinates, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,10">
-      <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="产物：工作台指定的克隆片段，两端留空时取整条模板。"/><Style.Triggers><DataTrigger Binding="{Binding PurposeInput.IsIdentification}" Value="True"><Setter Property="Text"><Setter.Value><MultiBinding StringFormat="产物：覆盖标记，{0}–{1} bp（在工作台修改）。"><Binding Path="PurposeInput.MinText"/><Binding Path="PurposeInput.MaxText"/></MultiBinding></Setter.Value></Setter></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+      <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="产物：工作台指定的克隆片段，两端留空时取整条模板。"/><Style.Triggers><DataTrigger Binding="{Binding PurposeInput.IsIdentification}" Value="True"><Setter Property="Text" Value="产物须覆盖标记，可在工作台填写可选的长度上下限。"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
      </TextBlock>
      <TextBlock Text="最佳 Tm（°C） / 候选数量" /><UniformGrid Columns="2"><TextBox Text="{Binding OptTm}" Margin="0,4,8,12" /><TextBox Text="{Binding ReturnCount}" Margin="0,4,0,12" /></UniformGrid>
      <Expander Header="长度、Tm 与 GC 范围" IsExpanded="True"><StackPanel Margin="0,10,0,0">
@@ -35,8 +69,8 @@
      <TextBlock Text="当前设置用于新设计与已有引物评估。" Style="{StaticResource Caption}" Margin="0,12,0,0" />
     </StackPanel></Border>
    </Grid>
-   <WrapPanel Margin="0,16,0,10"><CheckBox Content="专业模式" IsChecked="{Binding AdvancedMode}" Margin="0,4,20,8" /><Button Content="保存参数预设" Command="{Binding SavePresetCommand}" /><Button Content="载入预设" Command="{Binding LoadPresetCommand}" /><Button Content="保存为当前靶标专用参数" Command="{Binding TargetOverrideCommand}" /></WrapPanel>
-   <Grid Visibility="{Binding AdvancedMode, Converter={StaticResource BoolVisibility}}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+   <WrapPanel Margin="0,16,0,10"><CheckBox Content="专业模式" IsChecked="{Binding AdvancedMode}" Margin="0,4,20,8" ToolTip="显示反应体系、结构限制、详细区域及评分设置。"/><Button Content="保存参数预设" Command="{Binding SavePresetCommand}" /><Button Content="载入预设" Command="{Binding LoadPresetCommand}" /><Button Content="保存为当前靶标专用参数" Command="{Binding TargetOverrideCommand}" /></WrapPanel>
+   <Grid x:Name="AdvancedSettingsPanel" Visibility="{Binding AdvancedMode, Converter={StaticResource BoolVisibility}}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
     <Border Style="{StaticResource Card}" Padding="16"><StackPanel>
      <TextBlock Text="反应体系与结构限制" Style="{StaticResource SectionTitle}" />
      <TextBlock Text="单价盐 / Mg²⁺（mM）" /><UniformGrid Columns="2"><TextBox Text="{Binding MonovalentMm}" Margin="0,4,8,12" /><TextBox Text="{Binding MagnesiumMm}" Margin="0,4,0,12" /></UniformGrid>
@@ -59,6 +93,7 @@
      <TextBlock Text="重试时放宽的条件仅用于该次搜索，工程和预设保留原值。" Style="{StaticResource Caption}" Margin="0,8,0,0" />
     </StackPanel></Border>
    </Grid>
+   </StackPanel>
   </StackPanel>
  </ScrollViewer>
 </UserControl>

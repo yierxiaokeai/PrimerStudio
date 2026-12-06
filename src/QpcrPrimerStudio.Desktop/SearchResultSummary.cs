@@ -7,7 +7,26 @@ internal static class SearchResultSummary
     public static string Describe(TargetRun run)
     {
         var result = DescribeResult(run);
-        return run.RetryAdjustment is { Length: > 0 } change ? result + "\n" + change : result;
+        if (run.RetryAdjustment is { Length: > 0 } change) result += "\n" + change;
+        if (run.RegionSettings.PcrGoal is { SearchesByEndpoint: true } cloning && run.UsedParameters is { } endpoint)
+            return result + (cloning.CloningLimits is { } limits
+                ? $"\n克隆产物 {endpoint.MinProduct} bp · 本次限制：{CloningLimitEditor.Describe(limits)}"
+                : $"\n仅按片段两端搜索 · 产物 {endpoint.MinProduct} bp · Tm、GC 和结构指标供查看");
+        if (run.RegionSettings.PcrGoal?.AdvisoryLimits == true && run.UsedParameters is not null)
+        {
+            var flagged = run.Candidates.Count(c => c.LimitWarningSummary.Length > 0);
+            return result + $"\n引物须位于标记两侧 · 超出设定 {flagged} 对（保留并标红）";
+        }
+        if (run.UsedParameters is { } p)
+        {
+            var gc = p.MinGc == 0 && p.MaxGc == 100 ? "不限" : $"{p.MinGc:g}–{p.MaxGc:g}%";
+            var length = p.MinLength == PurposeDefaults.UnrestrictedMinLength && p.MaxLength == PurposeDefaults.UnrestrictedMaxLength
+                ? $"引擎范围 {p.MinLength}–{p.MaxLength} nt" : $"{p.MinLength}–{p.MaxLength} nt";
+            var difference = p.MaxTmDifference >= PurposeDefaults.UnrestrictedTmDifference ? "不限" : $"≤{p.MaxTmDifference:g} °C";
+            var product = p.MinProduct == p.MaxProduct ? $"{p.MinProduct} bp" : $"{p.MinProduct}–{p.MaxProduct} bp";
+            result += $"\n本次条件：Tm {p.MinTm:g}–{p.MaxTm:g} °C · GC {gc} · 引物 {length} · ΔTm {difference} · 产物 {product}";
+        }
+        return result;
     }
 
     private static string DescribeResult(TargetRun run)
@@ -26,6 +45,7 @@ internal static class SearchResultSummary
         if (run.State != "无候选") return title;
         var why = goal?.Purpose switch
         {
+            PcrPurpose.Cloning when goal.SearchesByEndpoint && !goal.UsesCloningLimits => "未找到能在固定两端精确结合的引物对。",
             PcrPurpose.Cloning => "固定两端未找到满足当前条件的引物对。",
             PcrPurpose.Identification => "标记两侧未找到满足当前条件的引物对。",
             _ => "当前搜索条件下未找到引物对。"

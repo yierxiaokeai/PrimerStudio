@@ -128,7 +128,7 @@ internal static class SearchEntryUiChecks
         var full = known.Amplicon.Insert(known.Forward.Sequence.Length, source.Target.Sequence.Substring(70, 310));
         var whole = new SequenceTarget { Id = "whole-fragment", Sequence = full };
         var region = new SequenceTarget { Id = "interval", Sequence = source.Target.Sequence };
-        var noPair = new SequenceTarget { Id = "without-pair", Sequence = new string('A', 100) };
+        var noPair = new SequenceTarget { Id = "without-pair", Sequence = new string('N', 100) };
         vm.Restore(new ProjectDocument { Targets = [whole, region, noPair], AutoSpecificity = false });
         settle();
         var list = (ListBox)window.FindName("TargetList");
@@ -160,6 +160,8 @@ internal static class SearchEntryUiChecks
         Bounds(known.Forward.Start.ToString(), known.Reverse.End.ToString());
         check(directSearch() == 0 && vm.Runs.Count == 2 && ExactResults(region, known.Forward.Start, known.Reverse.End),
             "Workbench cloning directly returns candidates whose positions, product lengths and sequences match the requested interval");
+        check(!vm.AdvancedMode && view.FindName("PcrSearchLimits") is null && context.Text.Contains("仅按片段两端搜索"),
+            "The workbench reports the endpoint-only search without a duplicate settings panel");
         capture(window, "search-clone-interval.png");
         var prior = vm.SelectedRun;
         Bounds("abc", known.Reverse.End.ToString());
@@ -174,12 +176,19 @@ internal static class SearchEntryUiChecks
         capture(window, "search-clone-bounds.png");
         list.SelectedItem = noPair; settle(); Bounds("", "");
         check(directSearch() == 0 && vm.SelectedRun?.Target.Id == noPair.Id && vm.SelectedRun.State == "无候选" &&
-            grid.Items.Count == 0 && context.IsVisible && context.Text.Contains("固定两端") && context.Text.Contains("正向：") &&
-            context.Text.Contains("反向：") && context.Text.Contains("GC 含量") &&
-            vm.SelectedRun.Message.Contains("GC content failed") && !context.Text.Contains("超出当前模板") && !attempt.IsVisible,
-            "A valid cloning range with no engine pair displays both primer directions and the observed GC restriction in the current view");
+            grid.Items.Count == 0 && context.IsVisible && context.Text.Contains("固定两端") &&
+            !context.Text.Contains("GC 含量超出") && !context.Text.Contains("超出当前模板") && !attempt.IsVisible,
+            "A valid cloning range with ambiguous endpoint bases reports a missing exact pair without attributing it to GC bounds");
         capture(window, "search-clone-no-pair.png");
         var previousRuns = vm.Runs.Count;
+        var sequenceBox = (TextBox)view.FindName("TargetSequenceInput");
+        sequenceBox.SelectAll();
+        SequencePaste.Insert(sequenceBox, full, SequenceOrientation.Reverse);
+        settle();
+        check(vm.SelectedTarget is null && vm.Targets.Any(t => t.Id == noPair.Id && t.Sequence == noPair.Sequence) &&
+            !vm.Targets.Any(t => t.Id == vm.TargetName) && vm.TemplateText == SequenceTools.Orient(full, SequenceOrientation.Reverse) &&
+            vm.Runs.Count == previousRuns, "Whole-template paste assigns a free ID and keeps the previous template and results");
+        list.SelectedItem = noPair; settle();
         ((IInvokeProvider)new ButtonAutomationPeer((Button)window.FindName("AddSequenceButton")).GetPattern(PatternInterface.Invoke)).Invoke();
         settle();
         ((TextBox)view.FindName("TargetIdInput")).SetCurrentValue(TextBox.TextProperty, whole.Id);
@@ -188,6 +197,36 @@ internal static class SearchEntryUiChecks
         check(directSearch() == 0 && vm.Runs.Count == previousRuns && grid.Items.Count == 0 &&
             ((TextBlock)view.FindName("TargetIdFeedback")).IsVisible && ((Button)view.FindName("UseSuggestedTargetIdButton")).IsVisible,
             "Cloning refuses a duplicate unsaved target name and gives an inline recovery action without changing prior runs");
+
+        vm.Restore(new ProjectDocument { Targets = [region], AutoSpecificity = false });
+        settle();
+        combo.SetCurrentValue(ComboBox.SelectedIndexProperty, 2);
+        Bounds(known.Forward.Start.ToString(), known.Reverse.End.ToString());
+        var tabs = (TabControl)window.FindName("WorkspaceTabs");
+        tabs.SelectedIndex = 1; settle();
+        var settings = Descendants<DesignSettingsView>(tabs).Single();
+        var inputs = (ItemsControl)settings.FindName("CloningBasicLimits");
+        var boxes = Descendants<TextBox>(inputs).ToList();
+        var gc = boxes.Single(b => b.DataContext is CloningLimitField { Key: nameof(CloningSearchLimits.MinGc) });
+        check(settings.IsVisible && !vm.AdvancedMode && boxes.Count == 7 && boxes.All(b => b.Text == ""),
+            "Cloning range fields are editable in the one Design Settings page and start empty");
+        gc.SetCurrentValue(TextBox.TextProperty, "99"); settle();
+        check(vm.PcrGoal?.CloningLimits is { MinGc: 99, MaxGc: null, MinTm: null } &&
+            vm.Snapshot().CloningLimitInputs?.GetValueOrDefault(nameof(CloningSearchLimits.MinGc)) == "99",
+            "An entered field is persisted independently without adding other filters");
+        capture(window, "cloning-optional-limits.png");
+        tabs.SelectedIndex = 0; settle();
+        check(directSearch() == 0 && vm.SelectedRun is { State: "无候选", UsedParameters.MinGc: 99 } &&
+            grid.Items.Count == 0 && context.Text.Contains("最低 GC（%） 99") &&
+            vm.SelectedRun.RawInput.Contains("PRIMER_MIN_TM=-273.15"),
+            "The real cloning engine applies the entered GC minimum while leaving Tm unbounded");
+        tabs.SelectedIndex = 1; settle();
+        var clear = (Button)settings.FindName("ClearCloningLimitsButton");
+        ((IInvokeProvider)new ButtonAutomationPeer(clear).GetPattern(PatternInterface.Invoke)).Invoke();
+        settle();
+        tabs.SelectedIndex = 0; settle();
+        check(directSearch() == 0 && ExactResults(region, known.Forward.Start, known.Reverse.End) && vm.PcrGoal?.CloningLimits is null,
+            "Clearing cloning limits restores candidates without moving the specified endpoints");
     }
 
     private static IEnumerable<T> Descendants<T>(DependencyObject parent) where T : DependencyObject

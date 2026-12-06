@@ -16,13 +16,6 @@ public partial class MainWindow : Window
         Width = Math.Max(MinWidth, Math.Min(1240, workArea.Width * 0.86));
         Height = Math.Max(MinHeight, Math.Min(820, workArea.Height * 0.84));
         DataContext = viewModel;
-        System.ComponentModel.PropertyChangedEventHandler modeChanged = (_, e) =>
-        {
-            if (e.PropertyName == nameof(MainViewModel.AdvancedMode) && !viewModel.AdvancedMode && WorkspaceTabs.SelectedIndex == 1)
-                WorkspaceTabs.SelectedIndex = 0;
-        };
-        viewModel.PropertyChanged += modeChanged;
-        Closed += (_, _) => viewModel.PropertyChanged -= modeChanged;
         var closingAfterSave = false;
         var waitingForSave = false;
         Closing += async (_, e) =>

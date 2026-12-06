@@ -7,7 +7,7 @@ using System.Windows.Threading;
 
 internal static class SequenceToolsChecks
 {
-    public static int Run(MainWindow owner, Action<Window, string> capture)
+    public static int Run(MainWindow owner, Action<Window, string> capture, Action<FrameworkElement, string>? captureMenu = null)
     {
         int passed = 0;
         void Check(bool value, string label)
@@ -69,6 +69,21 @@ internal static class SequenceToolsChecks
             Check(commands.Count(i => i.Tag is SequenceOrientation) == 3 && commands.Any(i => i.Command == ApplicationCommands.Paste) &&
                 commands.Any(i => i.Header?.ToString()?.Contains("Forward") == true),
                 "the live template menu retains normal paste and manual primer selection alongside all three paste orientations");
+            var menu = template.ContextMenu!;
+            menu.PlacementTarget = template;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            menu.StaysOpen = true;
+            menu.IsOpen = true;
+            try
+            {
+                menu.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Check(commands.All(item => item.IsVisible && item.FontFamily.Source.StartsWith("Microsoft YaHei UI") &&
+                    item.FontSize == 14 && item.FontWeight == FontWeights.Normal && item.ActualHeight >= 28) &&
+                    template.FontFamily.Source.StartsWith("Cascadia Mono"),
+                    "Context menu uses readable UI typography without changing the monospaced sequence editor");
+                captureMenu?.Invoke(menu, "sequence-context-menu.png");
+            }
+            finally { menu.IsOpen = false; }
             Exception? error = null;
             owner.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
             {

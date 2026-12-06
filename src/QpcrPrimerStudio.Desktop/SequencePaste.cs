@@ -51,19 +51,21 @@ public static class SequencePaste
         if (string.IsNullOrEmpty(text)) return;
         var initialText = box.Text;
         var context = box.DataContext;
+        var target = (context as MainViewModel)?.SelectedTarget;
         var start = box.SelectionStart;
         var length = box.SelectionLength;
         bool SameInput() => box.IsVisible && box.IsEnabled && !box.IsReadOnly && Window.GetWindow(box) == owner
-            && ReferenceEquals(context, box.DataContext) && box.Text == initialText && box.SelectionStart == start && box.SelectionLength == length;
+            && ReferenceEquals(context, box.DataContext) && ReferenceEquals(target, (context as MainViewModel)?.SelectedTarget)
+            && box.Text == initialText && box.SelectionStart == start && box.SelectionLength == length;
 
         QueuePasteUI(owner, () =>
         {
             try
             {
                 if (!SameInput()) return;
-                var chooser = new PasteDirectionWindow(GetKind(box)) { Owner = owner };
+                var chooser = new PasteDirectionWindow(GetKind(box), CanPasteAsNewTarget(box)) { Owner = owner };
                 if (chooser.ShowDialog() == true && SameInput())
-                    ReplaceSelection(box, chooser.Orientation is { } direction ? Orient(box, text, direction) : text);
+                    ApplyPaste(box, chooser.Orientation is { } direction ? Orient(box, text, direction) : text, chooser.AsNewTarget);
             }
             catch (Exception ex) when (IsPasteError(ex)) { ShowPasteError(box, ex); }
         });
@@ -126,7 +128,21 @@ public static class SequencePaste
     public static void Insert(TextBox box, string clipboardText, SequenceOrientation orientation)
     {
         if (box.IsReadOnly || !box.IsEnabled) return;
-        ReplaceSelection(box, Orient(box, clipboardText, orientation));
+        ApplyPaste(box, Orient(box, clipboardText, orientation), CanPasteAsNewTarget(box));
+    }
+
+    private static bool CanPasteAsNewTarget(TextBox box) => GetKind(box) == SequencePasteKind.Template &&
+        box.DataContext is MainViewModel { SelectedTarget: not null } && box.SelectionStart == 0 && box.SelectionLength == box.Text.Length;
+
+    private static void ApplyPaste(TextBox box, string text, bool asNewTarget)
+    {
+        if (asNewTarget && box.DataContext is MainViewModel model && model.TryPasteNewTarget(text))
+        {
+            box.CaretIndex = box.Text.Length;
+            box.Focus();
+            return;
+        }
+        ReplaceSelection(box, text);
     }
 
     private static void ReplaceSelection(TextBox box, string insert)

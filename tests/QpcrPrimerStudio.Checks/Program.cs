@@ -217,7 +217,7 @@ internal static class Program
                 if (focus == "--wizard-ui") { passed += DesignWizardChecks.Run(window, root, work, project, CaptureLayout); app.Shutdown(); return; }
                 if (focus == "--sequence-tools-ui")
                 {
-                    passed += SequenceToolsChecks.Run(window, CaptureLayout);
+                    passed += SequenceToolsChecks.Run(window, CaptureLayout, CaptureContextMenu);
                     passed += DispatcherErrorChecks.Run(window.Dispatcher, work);
                     app.Shutdown(); return;
                 }
@@ -301,7 +301,7 @@ internal static class Program
                 passed += TargetNavigationUiChecks.Run(window, root, work, project);
                 passed += ReauditInteractionUiChecks.Run(window, root, work, project);
                 passed += DesignWizardChecks.Run(window, root, work, project, CaptureLayout);
-                passed += SequenceToolsChecks.Run(window, CaptureLayout);
+                passed += SequenceToolsChecks.Run(window, CaptureLayout, CaptureContextMenu);
                 passed += DispatcherErrorChecks.Run(window.Dispatcher, work);
                 passed += SearchEntryUiChecks.Run(window, root, work, project, CaptureLayout);
                 passed += PrimerDraftUiChecks.Run(window, root, work, project, CaptureLayout);
@@ -462,8 +462,8 @@ internal static class Program
                 simpleGrid.Columns.Where(c => c.Visibility == Visibility.Visible).Select(c => c.Header?.ToString())
                     .ToHashSet().SetEquals(["选", "#", "评分", "来源", "Forward 5′→3′", "Reverse 5′→3′", "错配 F / R", "产物 bp", "特异性"]) &&
                 !VisualChildren<CandidateInspectorView>(workspace).Single().IsVisible &&
-                ((System.Windows.Controls.TabItem)workspace.Items[1]).Visibility == Visibility.Collapsed,
-                $"Simple mode keeps the score fixed and focuses the workspace at {size}");
+                ((System.Windows.Controls.TabItem)workspace.Items[1]).IsVisible,
+                $"Simple mode keeps the score fixed and the Design Settings tab visible at {size}");
             var scoreText = VisualChildren<System.Windows.Controls.TextBlock>(workspace).Single(t => t.Name == "SelectedScoreText");
             Assert(scoreText.IsVisible && scoreText.Text.StartsWith("选中评分"), $"Selected score is visible in simple mode at {size}");
             var exportActions = VisualChildren<System.Windows.Controls.StackPanel>(workspace).Single(t => t.Name == "ExportActions");
@@ -566,9 +566,20 @@ internal static class Program
         }
         var converter = new DesignOptionConverter();
         var mainTabs = (System.Windows.Controls.TabControl)window.FindName("WorkspaceTabs");
-        mainTabs.SelectedIndex = 1; vm.ResultsTabIndex = 7; vm.AdvancedMode = false; window.UpdateLayout();
-        Assert(mainTabs.SelectedIndex == 0 && vm.ResultsTabIndex == 0,
-            "Returning to simple mode moves selection away from hidden pages");
+        vm.AdvancedMode = true; mainTabs.SelectedIndex = 1; vm.ResultsTabIndex = 7; vm.AdvancedMode = false; window.UpdateLayout();
+        var settings = VisualChildren<DesignSettingsView>(mainTabs).Single();
+        Assert(mainTabs.SelectedIndex == 1 && settings.IsVisible && vm.ResultsTabIndex == 0 &&
+            !((FrameworkElement)settings.FindName("AdvancedSettingsPanel")).IsVisible,
+            "Returning to simple mode keeps Design Settings open and hides only the advanced settings and result pages");
+        mainTabs.SelectedIndex = 0; window.UpdateLayout();
+        var settingsTab = (System.Windows.Controls.TabItem)window.FindName("DesignSettingsTab");
+        var settingsPeer = new System.Windows.Automation.Peers.TabItemAutomationPeer(settingsTab,
+            new System.Windows.Automation.Peers.TabControlAutomationPeer(mainTabs));
+        ((System.Windows.Automation.Provider.ISelectionItemProvider)settingsPeer.GetPattern(System.Windows.Automation.Peers.PatternInterface.SelectionItem)).Select();
+        window.UpdateLayout();
+        Assert(settingsTab.IsSelected && settings.IsVisible && !vm.AdvancedMode, "Design Settings opens directly in simple mode");
+        CaptureLayout(window, "design-settings-simple.png");
+        mainTabs.SelectedIndex = 0;
         Assert(converter.Convert(TargetRegionMode.PreferCds, typeof(string), null!, CultureInfo.InvariantCulture).Equals("优先 CDS 编码区")
             && converter.Convert(ExpressionMode.TotalGene, typeof(string), null!, CultureInfo.InvariantCulture).Equals("基因总表达"), "Design options have readable labels");
     }
@@ -682,6 +693,13 @@ internal static class Program
             if (!overlap.IsEmpty && overlap.Width > 1 && overlap.Height > 1)
                 throw new InvalidOperationException($"Overlapping buttons at {size}: {buttons[i].Button.Content} / {buttons[j].Button.Content}");
         }
+    }
+    private static void CaptureContextMenu(FrameworkElement menu, string name)
+    {
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(menu.ActualWidth), (int)Math.Ceiling(menu.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(menu);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var output = File.Create(Path.Combine(work, name)); encoder.Save(output);
     }
     private static void CaptureLayout(Window window, string name)
     {

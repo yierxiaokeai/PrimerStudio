@@ -90,7 +90,7 @@ public partial class MainViewModel
                 ProjectPath = path;
                 dirty = !SnapshotMatches(fingerprint);
                 AutoSaveStatus = recoveryPointerWarning is null ? "勾选已自动保存" : "勾选已保存；自动恢复入口更新失败";
-                Status = "勾选已自动保存：" + path + (recoveryPointerWarning is null ? "" : "\n" + recoveryPointerWarning);
+                Status = recoveryPointerWarning ?? AutoSaveStatus;
             }
             return true;
         }
@@ -136,7 +136,7 @@ public partial class MainViewModel
                 try { await ProjectStore.WriteRecoveryPointerAsync(RecoveryPointerPath, path, token); }
                 catch (Exception ex)
                 {
-                    recoveryPointerWarning = "工程文件已保存；自动恢复入口更新失败，下次启动请手动打开此工程：" + path + "\n" + ex.Message;
+                    recoveryPointerWarning = "工程文件已保存，自动恢复入口更新失败。下次启动请手动打开工程，或现在用顶部“保存”选定位置。";
                     LogText += "\n" + ex;
                 }
             }
@@ -163,7 +163,7 @@ public partial class MainViewModel
             Restore(project);
             ProjectPath = pointer.ProjectPath;
             AutoSaveStatus = "已恢复自动保存";
-            Status = "已恢复自动保存的项目：" + pointer.ProjectPath;
+            Status = "已恢复自动保存的项目。";
             return true;
         }
         catch (Exception ex)

@@ -33,6 +33,12 @@ internal sealed record SearchRetryPlan(DesignParameters? Next, string Notice)
 {
     public static SearchRetryPlan For(TargetRun run)
     {
+        if (run.RegionSettings.PcrGoal?.SearchesByEndpoint == true)
+            return new(null, run.RegionSettings.PcrGoal.UsesCloningLimits
+                ? "本次克隆使用手填限制。可在“设计条件”修改或清空限制，再点 Search。"
+                : "克隆已按指定端点搜索，没有额外的引物筛选条件可放宽。请检查片段两端的模板。");
+        if (run.RegionSettings.PcrGoal?.AdvisoryLimits == true)
+            return new(null, "鉴定已保留超出设定范围的候选。若未找到引物对，请核对标记两侧的可用模板。");
         if (run.Candidates.Count != 0 || run.State != "无候选")
             return new(null, run.State == "失败" ? "请先解决结果页中的任务错误，再重新搜索。" :
                 run.State == "候选全部被质量规则排除" ? "已有候选被质量规则排除，请查看质量报告；重试不会放宽质量筛查。" :
@@ -64,7 +70,16 @@ internal sealed record SearchRetryPlan(DesignParameters? Next, string Notice)
             if (minTm == p.MinTm && maxTm == p.MaxTm && minGc == p.MinGc && maxGc == p.MaxGc && maxProduct == p.MaxProduct)
             {
                 var why = string.Join("、", b.Reasons.Keys.Select(SearchResultSummary.Label));
-                return new(null, $"{b.Stage}受限：{why}。当前可调整范围已用尽或此条件需手动确认；未创建新任务。");
+                if (gc && p.MinGc <= 25 && p.MaxGc >= 75)
+                {
+                    var action = run.RegionSettings.PcrGoal is null
+                        ? "可在 Search 的搜索条件中手动修改 GC。"
+                        : run.RegionSettings.PcrGoal.Purpose == PcrPurpose.Cloning
+                            ? "回到工作台点 Search，按原克隆端点重新搜索。"
+                            : "可在顶部“设计条件”手动调整 GC，或点“使用用途默认值”后重新搜索。";
+                    return new(null, $"{b.Stage}因 GC 受限。当前 {p.MinGc:g}–{p.MaxGc:g}% 已达到自动放宽边界（25–75%）；未重复搜索。{action}");
+                }
+                return new(null, $"{b.Stage}受限：{why}。没有可自动调整的条件；未重复搜索。");
             }
             next = next with { MinTm = Math.Min(next.MinTm, minTm), MaxTm = Math.Max(next.MaxTm, maxTm),
                 MinGc = Math.Min(next.MinGc, minGc), MaxGc = Math.Max(next.MaxGc, maxGc), MaxProduct = Math.Max(next.MaxProduct, maxProduct) };

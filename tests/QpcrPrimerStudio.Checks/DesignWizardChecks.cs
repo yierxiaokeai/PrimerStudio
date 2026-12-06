@@ -278,6 +278,8 @@ internal static class DesignWizardChecks
             Check(!((FrameworkElement)workbenchPicker.FindName("RegionPanel")).IsVisible &&
                 !((FrameworkElement)workbenchPicker.FindName("ProductPanel")).IsVisible, "Expression mode keeps the toolbar compact");
             PickPurpose(shell, workbenchPicker, 1, 280, 320);
+            vm.PurposeInput.MinText = (template.Sequence.Length + 20).ToString(); vm.PurposeInput.MaxText = "";
+            vm.MinGc = "99"; vm.MaxGc = "100";
             var endBox = (TextBox)workbenchPicker.FindName("EndBox");
             endBox.SetCurrentValue(TextBox.TextProperty, "200"); Settle(shell);
             Wait(vm.ConfigureSearchCommand.ExecuteAsync(null), dispatcher);
@@ -290,15 +292,23 @@ internal static class DesignWizardChecks
             Wait(vm.ConfigureSearchCommand.ExecuteAsync(null), dispatcher);
             var markerRun = vm.Runs.Single();
             Check(markerRun.AcceptedCount > 0 && markerRun.Candidates.All(c => c.Forward.End < 280 && c.Reverse.Start > 320 &&
-                c.ProductLength is >= 150 and <= 800 && c.Assessment.Components.All(s => s.Metric != "gDNA")),
-                "Workbench identification designs real amplicons spanning both sides of the selected marker under conventional PCR scoring");
-            vm.PurposeInput.MinText = "";
+                c.LimitWarningSummary.Contains("小于设定") && c.LimitWarningSummary.Contains("GC") && c.Assessment.Components.All(s => s.Metric != "gDNA")),
+                "Identification keeps real marker-spanning candidates regardless of restrictive GC and product length settings");
+            Settle(shell);
+            var warning = Children<TextBlock>(shell).FirstOrDefault(e => e.Name == "LimitWarningLabel" && e.IsVisible);
+            Check(warning?.Text == "超出设定" && warning.Foreground.Equals(shell.FindResource("AdvisoryBrush")) &&
+                warning.ToolTip is string tip && tip.Contains("GC") && tip.Contains("小于设定"),
+                "An out-of-range candidate gets a visible red advisory with the unmet criteria");
+            capture(shell, "identification-advisory.png");
+            vm.PurposeInput.MinText = "1";
             Check(Wait(vm.AutoSaveSelectionAsync(markerRun.Candidates[0], true), dispatcher),
                 "Checking an existing candidate still saves while a purpose field is unfinished");
             var savedDraft = Wait(ProjectStore.LoadAsync(vm.ProjectPath), dispatcher);
             vm.Restore(savedDraft); Settle(shell);
-            Check(vm.Runs.Single().Candidates[0].Selected && savedDraft.RegionSettings.PcrGoal is { Start: 280, End: 320, MarkerMinProduct: 150 }
-                && vm.PurposeInput.MinText == "" && vm.PurposeInput.Problem.Contains("产物长度"),
+            Check(vm.Runs.Single().Candidates[0].Selected && vm.Runs.Single().Candidates[0].LimitWarningSummary.Contains("GC") &&
+                savedDraft.RegionSettings.PcrGoal is { Start: 280, End: 320, AdvisoryLimits: true } savedGoal &&
+                savedGoal.MarkerMinProduct == template.Sequence.Length + 20
+                && vm.PurposeInput.MinText == "1" && vm.PurposeInput.Problem.Contains("产物长度"),
                 "Reopening restores the checked pair, last valid settings, unfinished product text and validation feedback");
             Wait(vm.ConfigureSearchCommand.ExecuteAsync(null), dispatcher);
             Check(vm.Runs.Count == 1 && vm.Status.Contains("产物长度"), "Reopened invalid purpose input cannot silently start a design");
@@ -339,7 +349,7 @@ internal static class DesignWizardChecks
             Check(fullLength.Length > 200 && wholeRun.AcceptedCount > 0 && wholeRun.Candidates.All(c =>
                 c.Forward.Start == 1 && c.Reverse.End == fullLength.Length && c.ProductLength == fullLength.Length &&
                 c.Amplicon == fullLength && c.Assessment.PolicyVersion == "conventional-PCR-1") &&
-                wholeReview.Product == $"{fullLength.Length}–{fullLength.Length} bp", "Blank cloning bounds amplify the complete long template beyond the qPCR product range");
+                wholeReview.Product == $"{fullLength.Length} bp", "Blank cloning bounds amplify the complete long template beyond the qPCR product range");
             var limit = 200;
             var genome = Path.Combine(work, "whole-fragment.fa");
             File.WriteAllText(genome, $">Whole-fragment\n{fullLength}\n");

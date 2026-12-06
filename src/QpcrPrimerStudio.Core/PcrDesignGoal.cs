@@ -4,8 +4,20 @@ public enum PcrPurpose { Identification, Cloning }
 
 // Coordinates throughout the UI and saved project are 1-based and inclusive.
 public sealed record PcrDesignGoal(PcrPurpose Purpose, int? Start = null, int? End = null,
-    int MarkerMinProduct = PurposeDefaults.MarkerMinProduct, int MarkerMaxProduct = PurposeDefaults.MarkerMaxProduct)
+    int MarkerMinProduct = 0, int MarkerMaxProduct = 0)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EndpointOnly { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CloningSearchLimits? CloningLimits { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool SearchesByEndpoint => Purpose == PcrPurpose.Cloning && EndpointOnly;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesCloningLimits => SearchesByEndpoint && CloningLimits is not null;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AdvisoryLimits { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool SkipDesignFilters => SearchesByEndpoint || Purpose == PcrPurpose.Identification && AdvisoryLimits;
     public string Label => Purpose == PcrPurpose.Identification ? "基因鉴定 PCR" : "基因克隆 PCR";
 
     public (int Start, int End) Bounds(int length)
@@ -21,12 +33,23 @@ public sealed record PcrDesignGoal(PcrPurpose Purpose, int? Start = null, int? E
 
     public DesignParameters Effective(DesignParameters p, int length)
     {
+        if (SkipDesignFilters)
+        {
+            p = PurposeDefaults.Cloning.ApplyTo(p) with
+            {
+                MinTm = Math.Min(57, p.OptTm), OptTm = p.OptTm, MaxTm = Math.Max(63, p.OptTm),
+                OptLength = Math.Clamp(p.OptLength, PurposeDefaults.UnrestrictedMinLength, PurposeDefaults.UnrestrictedMaxLength),
+                GcClamp = 0, IncludedStart = 1, IncludedLength = 0, ExcludedRegions = [],
+                ForwardRegionStart = 1, ForwardRegionLength = 0, ReverseRegionStart = 1, ReverseRegionLength = 0
+            };
+        }
+        if (UsesCloningLimits) p = CloningLimits!.Apply(p);
         var (start, end) = Bounds(length);
         var marker = Purpose == PcrPurpose.Identification;
-        if (marker && (MarkerMinProduct < 40 || MarkerMinProduct > MarkerMaxProduct))
+        if (marker && !HasValidMarkerRange)
             throw new ArgumentException("鉴定产物范围需满足 40 bp ≤ 最小值 ≤ 最大值。");
-        var min = marker ? MarkerMinProduct : end - start + 1;
-        var max = marker ? Math.Min(length, MarkerMaxProduct) : min;
+        var min = marker ? (AdvisoryLimits ? 40 : Math.Max(40, MarkerMinProduct)) : end - start + 1;
+        var max = marker ? (AdvisoryLimits || MarkerMaxProduct == 0 ? length : Math.Min(length, MarkerMaxProduct)) : min;
         if (min < Math.Max(40, p.MinLength * 2) && !marker)
             throw new ArgumentException("指定克隆片段太短，无法容纳两端引物。");
         if (marker && (min > max || start - 1 < p.MinLength || length - end < p.MinLength ||
@@ -35,10 +58,14 @@ public sealed record PcrDesignGoal(PcrPurpose Purpose, int? Start = null, int? E
         return p with { MinProduct = min, MaxProduct = max, RequireJunction = false };
     }
 
+    internal bool HasValidMarkerRange => (MarkerMinProduct == 0 || MarkerMinProduct >= 40) &&
+        (MarkerMaxProduct == 0 || MarkerMaxProduct >= Math.Max(40, MarkerMinProduct));
+
     public TargetRegionSettings Regions(TargetRegionSettings settings) => settings with
     {
         Mode = TargetRegionMode.EntireTranscript, Expression = ExpressionMode.TemplateOnly,
-        AvoidFivePrime = 0, AvoidThreePrime = 0, RequiredTranscripts = []
+        AvoidFivePrime = 0, AvoidThreePrime = 0, RequiredTranscripts = [],
+        RejectTerminalVariants = !SearchesByEndpoint && settings.RejectTerminalVariants
     };
 
     public bool Matches(PrimerCandidate c, int length)

@@ -77,8 +77,16 @@ public sealed class DesignWizardSession(MainViewModel workspace) : ObservableObj
                 try { p = goal.Effective(p, i.Target.Sequence.Length); }
                 catch (ArgumentException ex) { return new WizardReviewRow(i.Target.Id, $"{i.Target.Sequence.Length:N0} nt", "范围不适用", "—", source) { Region = ex.Message }; }
             }
-            return new WizardReviewRow(i.Target.Id, $"{i.Target.Sequence.Length:N0} nt", $"{p.MinProduct}–{p.MaxProduct} bp",
-                $"{p.MinTm:g}–{p.MaxTm:g} °C", source) { Region = goal?.PositionLabel(i.Target.Sequence.Length) ?? "" };
+            var product = p.MinProduct == p.MaxProduct ? $"{p.MinProduct} bp" : $"{p.MinProduct}–{p.MaxProduct} bp";
+            var endpointOnly = goal?.SearchesByEndpoint == true;
+            var cloneLimits = goal?.CloningLimits;
+            var cloneTm = cloneLimits is { MinTm: not null } or { MaxTm: not null }
+                ? $"{cloneLimits.MinTm?.ToString("g") ?? "不限"}–{cloneLimits.MaxTm?.ToString("g") ?? "不限"}"
+                : "仅评估";
+            return new WizardReviewRow(i.Target.Id, $"{i.Target.Sequence.Length:N0} nt", product,
+                endpointOnly ? cloneTm : goal?.AdvisoryLimits == true ? "仅评估" : $"{p.MinTm:g}–{p.MaxTm:g} °C",
+                endpointOnly ? (cloneLimits is null ? "固定两端" : "克隆手填限制") : goal?.AdvisoryLimits == true ? "超出设定标红" : source)
+                { Region = goal?.PositionLabel(i.Target.Sequence.Length) ?? "" };
         }).ToList();
     }
     public Task StartAsync() => StartAsync(Workspace.HairpinSettings.AnnealingC);
