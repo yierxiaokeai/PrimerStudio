@@ -38,6 +38,7 @@ public partial class MainViewModel
         !string.IsNullOrEmpty(ExpectedText) || !string.IsNullOrEmpty(CoverageText) || !string.IsNullOrEmpty(ManualForward) || !string.IsNullOrEmpty(ManualReverse) ||
         TargetName != NextAvailableTargetId();
     private TemplateEditorDraft? SnapshotUnassignedDraft() => SelectedTarget is null && HasUnassignedInput() ? CurrentEditorDraft() : unassignedDraft;
+    internal string? ReservedDraftTargetId => SnapshotUnassignedDraft()?.TargetName.Trim() is { Length: > 0 } id ? id : null;
     internal bool TryPasteNewTarget(string text)
     {
         if (SelectedTarget is not { } current) return false;

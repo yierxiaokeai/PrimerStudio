@@ -12,7 +12,7 @@ using QpcrPrimerStudio.Desktop;
 
 internal static class TargetNavigationUiChecks
 {
-    internal static int Run(MainWindow owner, string root, string work, ProjectDocument seed)
+    internal static int Run(MainWindow owner, string root, string work, ProjectDocument seed, Action<Window, string> capture)
     {
         var count = 0;
         void Check(bool value, string message) { if (!value) throw new InvalidOperationException(message); count++; Console.WriteLine("PASS: " + message); }
@@ -21,6 +21,11 @@ internal static class TargetNavigationUiChecks
         var empty = first with { Id = "navigation-empty" }; var changed = first with { Id = "navigation-changed", Sequence = first.Sequence + "A" };
         var failed = first with { Id = "navigation-failed" };
         var runA = Copy(seed.Runs[0]); runA.Target = first; runA.HairpinScreening = null; runA.Candidates[0].Selected = true;
+        foreach (var candidate in runA.Candidates) candidate.Assessment.Score = 65;
+        runA.Candidates[0].Assessment.Score = 72.8;
+        runA.Candidates[1].Assessment.Score = 89.3;
+        runA.Candidates[2].Assessment.Score = 89.3;
+        runA.Candidates[^1].Assessment.Score = null;
         var runB = Copy(runA); runB.Target = second;
         foreach (var c in runB.Candidates)
         {
@@ -49,13 +54,28 @@ internal static class TargetNavigationUiChecks
                 provider.Select();
                 owner.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
             }
-            Check(vm.SelectedRun == runA && vm.Candidates[0] == runA.Candidates[0], "Restoring a project shows the current selected gene's matching results");
+            var initialOrder = runA.Candidates.OrderByDescending(c => c.Assessment.Score).ThenBy(c => c.Rank).ToArray();
+            var scoreHeader = Visual<System.Windows.Controls.Primitives.DataGridColumnHeader>(grid).Single(h => Equals(h.Content, "评分"));
+            Check(vm.SelectedRun == runA && vm.Candidates[0] == runA.Candidates[0] &&
+                grid.Items.Cast<PrimerCandidate>().SequenceEqual(initialOrder) &&
+                vm.SelectedCandidate == initialOrder[0] && scoreHeader.Column.SortDirection == System.ComponentModel.ListSortDirection.Descending,
+                "Score is initially sorted descending, ties follow the original rank, missing scores are last, and the best row opens first");
+            capture(window, "candidate-score-order.png");
+            var presenter = Visual<System.Windows.Controls.Primitives.DataGridColumnHeadersPresenter>(grid).Single();
+            var scoreItem = new DataGridColumnHeadersPresenterAutomationPeer(presenter).GetChildren().Single(peer => peer.GetName() == "评分");
+            var sortScore = (IInvokeProvider)scoreItem.GetPattern(PatternInterface.Invoke);
+            sortScore.Invoke(); owner.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
+            Check(scoreHeader.Column.SortDirection == System.ComponentModel.ListSortDirection.Ascending &&
+                ((PrimerCandidate)grid.Items[grid.Items.Count - 1]).Assessment.Score == 89.3 && runA.Candidates[0].Selected,
+                "Clicking the actual Score header reverses the sort without changing saved checkmarks");
+            sortScore.Invoke(); owner.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
             Click(second);
             Check(vm.SelectedRun == runB && vm.TemplateText == second.Sequence && vm.DisplayTarget == second && grid.Items.Count == runB.Candidates.Count &&
                 grid.Items.Cast<PrimerCandidate>().All(c => c.TargetId == second.Id) && context.Text.StartsWith(second.Id),
                 "Selecting a real left-side gene item synchronizes template, run, table, sequence display and result label");
             vm.ManualForward = "ACGTACGTACGTACGTACGT"; Click(first);
-            Check(vm.SelectedRun == runA && runA.Candidates[0].Selected && vm.SelectedCandidate == runA.Candidates[0] && vm.ManualForward == "",
+            Check(vm.SelectedRun == runA && runA.Candidates[0].Selected && vm.SelectedCandidate == grid.Items[0] &&
+                vm.SelectedCandidate?.Assessment.Score == 89.3 && vm.ManualForward == "",
                 "Returning to a gene restores its results and saved checkbox state while clearing another gene's primer editor");
             Click(empty);
             Check(vm.SelectedRun is null && vm.SelectedCandidate is null && grid.Items.Count == 0 && vm.DisplayTarget == empty && vm.StructureText.Contains("没有选中") &&

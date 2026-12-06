@@ -149,6 +149,34 @@ internal static class DesignWizardChecks
             var originalCount = vm.Targets.Count;
             OpenAnd(w => { Paste(w, "discard-me", sequence); w.Close(); });
             Check(vm.Targets.Count == originalCount && !vm.Targets.Any(t => t.Id == "discard-me"), "Closing before starting leaves a pasted template outside the project");
+            OpenAnd(w =>
+            {
+                w.Width = 760; w.Height = 580; Settle(w);
+                var text = (TextBox)w.FindName("PasteText");
+                var name = (TextBox)w.FindName("PasteName");
+                var input = (DataGrid)w.FindName("InputGrid");
+                var next = (Button)w.FindName("NextButton");
+                name.Text = ""; text.Text = sequence + "Z";
+                Click(next); Settle(w);
+                Check(text.IsVisible && ((TextBlock)w.FindName("Feedback")).Text.Contains("Z") &&
+                    text.Text.EndsWith("Z") && input.Items.Count == originalCount,
+                    "Invalid input stays in the first step for correction without adding a partial target");
+                text.Text = sequence.ToLowerInvariant();
+                Check(((TextBlock)w.FindName("Feedback")).Text == "", "Editing clears the previous sequence error");
+                capture(w, "wizard-type-sequence.png");
+                Click(next); Settle(w);
+                var row = ((DataGrid)w.FindName("ReviewGrid")).Items.Cast<WizardReviewRow>().Single();
+                Check(((FrameworkElement)w.FindName("ReviewPage")).IsVisible &&
+                    row.Id.StartsWith("target_") && vm.Targets.All(t => t.Id != row.Id) &&
+                    input.Items.Cast<WizardInput>().Single(i => i.Target.Id == row.Id) is { Included: true, Target.Sequence: var entered } &&
+                    entered == sequence && vm.Targets.Count == originalCount,
+                    "Next directly reviews a typed template and allocates an unused ID without modifying the project");
+                Click((Button)w.FindName("BackButton")); Settle(w);
+                Click(next); Settle(w);
+                Check(((DataGrid)w.FindName("ReviewGrid")).Items.Count == 1 && text.Text == "",
+                    "Going back and forward does not add the typed sequence a second time");
+                w.Close();
+            });
             TargetRun? shown = null;
             var isoform = alpha with { Id = "Wizard-A-isoform" };
             vm.Targets.Add(isoform);

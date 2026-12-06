@@ -298,7 +298,7 @@ internal static class Program
                 CheckHelpAndSaveDialog(window);
                 passed += SelectionAutoSaveUiChecks.Run(window, root, work, project);
                 passed += ParameterRecommendationUiChecks.Run(window, root, work, project);
-                passed += TargetNavigationUiChecks.Run(window, root, work, project);
+                passed += TargetNavigationUiChecks.Run(window, root, work, project, CaptureLayout);
                 passed += ReauditInteractionUiChecks.Run(window, root, work, project);
                 passed += DesignWizardChecks.Run(window, root, work, project, CaptureLayout);
                 passed += SequenceToolsChecks.Run(window, CaptureLayout, CaptureContextMenu);

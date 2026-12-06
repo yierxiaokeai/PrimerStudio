@@ -13,9 +13,11 @@ public partial class MainViewModel
     public bool HasTargetIdConflict => TargetIdError.Length != 0;
     public string SuggestedIdLabel => $"使用 {SuggestedTargetId}";
 
-    private string NextAvailableTargetId()
+    private string NextAvailableTargetId() => NextAvailableTargetId(Targets.Select(t => t.Id));
+
+    internal static string NextAvailableTargetId(IEnumerable<string> occupied)
     {
-        var used = Targets.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+        var used = occupied.ToHashSet(StringComparer.Ordinal);
         var number = used.Count + 1;
         while (used.Contains($"target_{number}")) number++;
         return $"target_{number}";

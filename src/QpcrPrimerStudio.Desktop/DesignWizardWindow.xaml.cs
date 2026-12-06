@@ -32,7 +32,7 @@ public partial class DesignWizardWindow : Window
     {
         page = number;
         StepLabel.Text = $"新手向导  /  第 {page} 步，共 3 步";
-        Heading.Text = page switch { 1 => "选择序列", 2 => "确认设计", _ => "查看本次结果" };
+        Heading.Text = page switch { 1 => "添加或选择序列", 2 => "确认设计", _ => "查看本次结果" };
         InputPage.Visibility = NextButton.Visibility = Visible(page == 1);
         ReviewPage.Visibility = BackButton.Visibility = StartButton.Visibility = Visible(page == 2);
         ResultPage.Visibility = AgainButton.Visibility = Visible(page == 3);
@@ -46,18 +46,30 @@ public partial class DesignWizardWindow : Window
         try { session.AddFiles(dialog.FileNames); Feedback.Text = ""; }
         catch (Exception ex) { Feedback.Text = ex.Message; }
     }
-    private void Paste(object sender, RoutedEventArgs e)
+    private IReadOnlyList<SequenceTarget> AddCurrentInput()
     {
-        try { session.AddPaste(PasteName.Text, PasteText.Text); PasteName.Clear(); PasteText.Clear(); Feedback.Text = ""; }
+        var added = session.AddPaste(PasteName.Text, PasteText.Text);
+        PasteName.Clear(); PasteText.Clear();
+        return added;
+    }
+    private void AddSequence(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var added = AddCurrentInput();
+            InputGrid.ScrollIntoView(session.Inputs.Last());
+            Feedback.Text = added.Count == 1 ? $"已添加 {added[0].Id}。" : $"已添加 {added.Count} 条序列。";
+            PasteText.Focus();
+        }
         catch (Exception ex) { Feedback.Text = ex.Message; }
     }
     private void SelectAll(object sender, RoutedEventArgs e) { foreach (var row in session.Inputs) row.Included = true; }
     private void ClearSelection(object sender, RoutedEventArgs e) { foreach (var row in session.Inputs) row.Included = false; }
     private void Next(object sender, RoutedEventArgs e)
     {
-        if (!string.IsNullOrWhiteSpace(PasteText.Text)) { Feedback.Text = "请先将已粘贴的序列添加到清单，或清空文本框。"; return; }
         try
         {
+            if (!string.IsNullOrWhiteSpace(PasteText.Text) || !string.IsNullOrWhiteSpace(PasteName.Text)) AddCurrentInput();
             ReviewGrid.ItemsSource = session.Review();
             ReviewRegionColumn.Visibility = Visible(session.Goal is not null);
             Specificity.Text = (session.Goal?.Label ?? "基因表达 RT-qPCR") + " · " + session.Workspace.WizardSpecificity;
@@ -66,6 +78,10 @@ public partial class DesignWizardWindow : Window
         catch (Exception ex) { Feedback.Text = ex.Message; }
     }
     private void Back(object sender, RoutedEventArgs e) => ShowPage(1);
+    private void SequenceInputChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (page == 1) Feedback.Text = "";
+    }
     private void ReviewInputChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
     {
         if (page == 2 && !working) Feedback.Text = "";

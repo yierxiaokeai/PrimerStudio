@@ -51,6 +51,7 @@ internal static class ReauditInteractionUiChecks
             Check(template.Text=="新基因 未完成原稿" && vm.TargetName=="reaudit-ui-C","The real Add sequence action restores the independent raw draft in the text box");
             list.SelectedItem=a; owner.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
             Edit(template,a.Sequence);
+            vm.SelectedCandidate = run.Candidates[0];
             vm.LoadManualCommand.Execute(null);
             owner.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
             var manual=Visual<TextBox>(workbench).Single(box=>BindingOperations.GetBinding(box,TextBox.TextProperty)?.Path?.Path==nameof(MainViewModel.ManualForward));

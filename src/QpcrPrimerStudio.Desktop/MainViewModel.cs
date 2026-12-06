@@ -139,7 +139,7 @@ public partial class MainViewModel : ObservableObject
         Candidates.Clear(); foreach (var candidate in value.Candidates) Candidates.Add(candidate);
         DisplayTarget = value.Target;
         LogText = value.Message + "\n\n完整输入：\n" + value.RawInput;
-        SelectedCandidate = Candidates.FirstOrDefault();
+        SelectedCandidate = null;
         InputExpanded = Candidates.Count == 0;
         ResultsTabIndex = 0;
         RefreshHairpinView(true);

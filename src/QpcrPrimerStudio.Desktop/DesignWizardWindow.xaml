@@ -7,16 +7,21 @@
  <Grid>
  <DockPanel x:Name="InputPage">
  <seq:PcrPurposePicker x:Name="WizardPurposePicker" DockPanel.Dock="Top" DataContext="{Binding PurposeInput}" Margin="0,0,0,6"/>
- <WrapPanel DockPanel.Dock="Top"><Button x:Name="FilesButton" Content="导入文件…" Click="Files"/><Button x:Name="SelectAllButton" Content="全选" Click="SelectAll"/><Button Content="清除选择" Click="ClearSelection"/><TextBlock x:Name="SelectionCount" VerticalAlignment="Center" Text="{Binding SelectionText}"/></WrapPanel>
- <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0"><TextBlock Text="粘贴序列" Style="{StaticResource SectionTitle}"/>
- <DockPanel><TextBlock Text="名称" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBox x:Name="PasteName" AutomationProperties.Name="单条序列名称"/></DockPanel>
- <TextBlock Text="单条序列请填写名称；多条 FASTA 使用各条记录的标题。" Style="{StaticResource Caption}"/>
- <TextBox x:Name="PasteText" seq:SequencePaste.Kind="Fasta" ToolTip="粘贴时选择方向；多条 FASTA 会逐条转换，保留标题和顺序。" AutomationProperties.Name="序列或 FASTA 文本" Height="58" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
- <Button x:Name="AddPasteButton" Content="添加到清单" Click="Paste" HorizontalAlignment="Left"/></StackPanel>
+ <StackPanel DockPanel.Dock="Top" Margin="0,4,0,8">
+  <TextBlock Text="输入新序列" Style="{StaticResource SectionTitle}"/>
+  <DockPanel><Label Target="{Binding ElementName=PasteName}" Content="名称（可留空）" VerticalAlignment="Center" Padding="0" Margin="0,0,8,4"/><TextBox x:Name="PasteName" AutomationProperties.Name="靶标名称（可留空）" TextChanged="SequenceInputChanged"/></DockPanel>
+  <TextBox x:Name="PasteText" seq:SequencePaste.Kind="Fasta" ToolTip="可直接键入 DNA 或粘贴；多条 FASTA 以 &gt; 标题区分。" AutomationProperties.Name="输入 DNA 序列或 FASTA" FontFamily="Cascadia Mono, Consolas" Height="58" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" TextChanged="SequenceInputChanged"/>
+  <WrapPanel>
+   <Button x:Name="AddPasteButton" Content="添加序列" Click="AddSequence"/>
+   <Button x:Name="FilesButton" Content="导入文件…" Click="Files"/>
+   <TextBlock Text="支持单条 DNA 或多条 FASTA" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="2,0,0,3"/>
+  </WrapPanel>
+ </StackPanel>
+ <WrapPanel DockPanel.Dock="Top"><TextBlock x:Name="SelectionCount" VerticalAlignment="Center" Text="{Binding SelectionText}" Margin="0,0,8,0"/><Button x:Name="SelectAllButton" Content="全选" Click="SelectAll"/><Button Content="清除选择" Click="ClearSelection"/></WrapPanel>
  <Grid><DataGrid x:Name="InputGrid" ItemsSource="{Binding Inputs}" IsReadOnly="True" SelectionMode="Single"><DataGrid.Columns>
  <DataGridTemplateColumn Header="选择" Width="50"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding Included,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Target.Id}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
  <DataGridTextColumn Header="序列名称" Binding="{Binding Target.Id}" Width="*" MinWidth="120"/><DataGridTextColumn Header="长度 (nt)" Binding="{Binding Target.Sequence.Length}" Width="95"/><DataGridTextColumn Header="来源" Binding="{Binding Origin}" Width="90"/></DataGrid.Columns></DataGrid>
- <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Text="还没有序列。导入文件，或在下方粘贴序列。" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Caption}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Inputs.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
+ <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Text="添加的序列会出现在这里。" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Caption}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Inputs.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
  </DockPanel>
  <DockPanel x:Name="ReviewPage" Visibility="Collapsed"><TextBlock x:Name="Specificity" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"/>
  <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">

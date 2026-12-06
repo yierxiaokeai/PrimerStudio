@@ -47,19 +47,33 @@ public sealed class DesignWizardSession(MainViewModel workspace) : ObservableObj
         OnPropertyChanged(nameof(SelectionText)); OnPropertyChanged(nameof(SelectedCount));
     }
     public void AddFiles(IEnumerable<string> paths) => AddNew(paths.SelectMany(SequenceFiles.Read).ToList());
-    public void AddPaste(string name, string text)
+    public IReadOnlyList<SequenceTarget> AddPaste(string name, string text)
     {
-        if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("请先粘贴序列。");
-        if (text.TrimStart().StartsWith('>')) { AddNew(SequenceFiles.ReadFastaText(text)); return; }
-        if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("请为这条序列填写名称。");
-        var target = new SequenceTarget { Id = name.Trim(), Sequence = SequenceFiles.Normalize(text) };
-        target.Validate(); AddNew([target]);
+        if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("请输入或粘贴 DNA 序列。");
+        if (text.TrimStart().StartsWith('>'))
+        {
+            var records = SequenceFiles.ReadFastaText(text);
+            AddNew(records);
+            return records;
+        }
+        var used = Inputs.Select(row => row.Target.Id);
+        if (Workspace.ReservedDraftTargetId is { } reserved) used = used.Append(reserved);
+        var id = string.IsNullOrWhiteSpace(name) ? MainViewModel.NextAvailableTargetId(used) : name.Trim();
+        var target = new SequenceTarget { Id = id, Sequence = SequenceFiles.Normalize(text) };
+        target.Validate();
+        AddNew([target]);
+        return [target];
     }
     private void AddNew(IReadOnlyList<SequenceTarget> incoming)
     {
         var ids = Inputs.Select(i => i.Target.Id).ToHashSet(StringComparer.Ordinal);
+        var reserved = Workspace.ReservedDraftTargetId;
         foreach (var target in incoming)
+        {
+            if (target.Id == reserved && !ids.Contains(target.Id))
+                throw new InvalidDataException($"名称“{target.Id}”已用于工作台的未保存草稿。请换一个名称。");
             if (!ids.Add(target.Id)) throw new InvalidDataException($"名称“{target.Id}”重复。已有序列可直接勾选；不同序列请使用不同名称。");
+        }
         foreach (var target in incoming) AddRow(new(target, true));
         ChangedSelection();
     }

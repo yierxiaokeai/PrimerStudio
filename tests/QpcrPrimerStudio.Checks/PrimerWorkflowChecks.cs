@@ -66,6 +66,7 @@ internal static class PrimerWorkflowChecks
         var editRun = System.Text.Json.JsonSerializer.Deserialize<TargetRun>(System.Text.Json.JsonSerializer.Serialize(original))!;
         vm.Restore(new ProjectDocument { Targets = [target], Runs = [editRun], Parameters = p, AutoSpecificity = false });
         primer = editRun.Candidates[0];
+        vm.SelectedCandidate = primer;
         vm.LoadManualCommand.Execute(null);
         var priorSequence = primer.Forward.Sequence;
         vm.TransformPrimerCommand.Execute("F:ReverseComplement");

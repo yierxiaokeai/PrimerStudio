@@ -11,7 +11,20 @@ namespace QpcrPrimerStudio.Desktop;
 public partial class MainViewModel
 {
     private ListCollectionView? candidateView;
-    public ICollectionView CandidateView => candidateView ??= new ListCollectionView(Candidates) { Filter = VisibleAfterHairpinScreen };
+    public ICollectionView CandidateView => candidateView ??= CreateCandidateView();
+    private ListCollectionView CreateCandidateView()
+    {
+        var view = new ListCollectionView(Candidates)
+        {
+            Filter = VisibleAfterHairpinScreen,
+            SortDescriptions =
+            {
+                new SortDescription("Assessment.Score", ListSortDirection.Descending),
+                new SortDescription(nameof(PrimerCandidate.Rank), ListSortDirection.Ascending)
+            }
+        };
+        return view;
+    }
     [ObservableProperty] private HairpinScreenSettings hairpinSettings = new();
     [ObservableProperty] private bool showHairpinExcluded;
     [ObservableProperty] private string hairpinFilterSummary = "";
@@ -64,7 +77,10 @@ public partial class MainViewModel
         if (changedRun) ShowHairpinExcluded = false;
         candidateView?.Refresh();
         if (SelectedCandidate is null || !Candidates.Contains(SelectedCandidate) || !VisibleAfterHairpinScreen(SelectedCandidate))
-            SelectedCandidate = Candidates.FirstOrDefault(c => VisibleAfterHairpinScreen(c));
+            SelectedCandidate = candidateView is { } view
+                ? view.Cast<PrimerCandidate>().FirstOrDefault()
+                : Candidates.Where(c => VisibleAfterHairpinScreen(c))
+                    .OrderByDescending(c => c.Assessment.Score).ThenBy(c => c.Rank).FirstOrDefault();
         var report = SelectedRun?.HairpinScreening;
         var excluded = Candidates.Count(c => report?.DecisionFor(c)?.Excluded == true);
         HairpinFilterSummary = report is null ? "" : $"发卡筛选 · 退火 {report.Settings.AnnealingC:F1} °C · 保留 {Candidates.Count - excluded} / 排除 {excluded} 对 · 原候选可恢复";
